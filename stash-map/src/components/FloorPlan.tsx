@@ -17,6 +17,9 @@ interface Props {
   onSelect: (id: string | null) => void
   onMove: (id: string, x: number, y: number, z: number) => void
   onRejectedMove: (message: string) => void
+  /** Boxes holding a search hit. Empty set with searching=true means no matches here. */
+  matchedIds: Set<string>
+  searching: boolean
 }
 
 interface DragState {
@@ -38,6 +41,8 @@ export function FloorPlan({
   onSelect,
   onMove,
   onRejectedMove,
+  matchedIds,
+  searching,
 }: Props) {
   const svgRef = useRef<SVGSVGElement | null>(null)
   const [drag, setDrag] = useState<DragState | null>(null)
@@ -168,6 +173,8 @@ export function FloorPlan({
               className={[
                 'box',
                 selectedId === container.id ? 'is-selected' : '',
+                searching && matchedIds.has(container.id) ? 'is-search-hit' : '',
+                searching && !matchedIds.has(container.id) ? 'is-search-miss' : '',
                 isDragging ? 'is-dragging' : '',
                 isDragging && !drag.valid ? 'is-invalid' : '',
               ]

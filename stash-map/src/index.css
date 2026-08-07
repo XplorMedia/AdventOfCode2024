@@ -8,6 +8,7 @@
   --accent: #6aa9ff;
   --danger: #e2685c;
   --ok: #58c08a;
+  --find: #ffc94d;
   --radius: 10px;
   color-scheme: dark;
 }
@@ -862,6 +863,94 @@ kbd {
 
 .hit-detail.muted {
   color: var(--muted);
+}
+
+/* ---- search spotlight -------------------------------------------------- */
+
+/*
+ * While a search is running, boxes holding a hit light up and everything else
+ * steps back. Distinct from the white selection outline on purpose: selection is
+ * "what I'm editing", a search hit is "what I'm looking for".
+ */
+.box.is-search-miss,
+.iso-box.is-search-miss .iso-face,
+.iso-box.is-search-miss .iso-label {
+  opacity: 0.16;
+}
+
+.box.is-search-hit .box-outline {
+  stroke: var(--find);
+  stroke-width: 2;
+}
+
+.iso-box.is-search-hit .iso-face {
+  stroke: var(--find);
+  stroke-width: 1.1;
+}
+
+.box.is-search-hit,
+.iso-box.is-search-hit {
+  animation: found-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes found-pulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 1px var(--find));
+  }
+  50% {
+    filter: drop-shadow(0 0 4px var(--find));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .box.is-search-hit,
+  .iso-box.is-search-hit {
+    animation: none;
+    filter: drop-shadow(0 0 3px var(--find));
+  }
+}
+
+.search-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+}
+
+.current-pill {
+  background: var(--accent);
+  color: #0d1420;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 10px;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 600;
+}
+
+.fuzzy-pill {
+  color: var(--find);
+  margin-left: 6px;
+  font-weight: 700;
+}
+
+.search-note {
+  margin: 0;
+  padding: 7px 10px;
+  font-size: 12px;
+  color: var(--find);
+  background: rgba(255, 201, 77, 0.08);
+  border-bottom: 1px solid var(--line);
 }
 
 /* ---- toast ------------------------------------------------------------- */

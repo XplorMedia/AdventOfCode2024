@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Database } from '../types'
 import { OWNER_LOCAL } from '../types'
-import { describeLocation, searchItems } from './search'
+import { describeLocation, groupHitsByUnit, matchedContainerIds, searchItems } from './search'
 
 const db: Database = {
   version: 1,
@@ -37,9 +37,18 @@ describe('searchItems', () => {
     expect(searchItems(db, 'skil').map((h) => h.item.id)).toEqual(['i1'])
   })
 
-  it('requires every token to match', () => {
-    expect(searchItems(db, 'cordless drill')).toHaveLength(1)
-    expect(searchItems(db, 'cordless skillet')).toHaveLength(0)
+  it('prefers items matching every token', () => {
+    const hits = searchItems(db, 'cordless drill')
+    expect(hits).toHaveLength(1)
+    expect(hits[0].matchedAll).toBe(true)
+  })
+
+  it('widens to partial matches only when nothing matches every token', () => {
+    // "cordless skillet" describes no single item, so returning nothing would
+    // just be unhelpful - both near-matches come back flagged as partial.
+    const hits = searchItems(db, 'cordless skillet')
+    expect(hits).toHaveLength(2)
+    expect(hits.every((h) => !h.matchedAll)).toBe(true)
   })
 
   it('matches through the containing box label', () => {
@@ -87,5 +96,100 @@ describe('describeLocation', () => {
     const location = describeLocation(unit, null, null)
     expect(location.containerName).toBeNull()
     expect(location.zone).toBe('loose in the unit')
+  })
+})
+
+describe('typo tolerance', () => {
+  it('finds an item through a dropped letter', () => {
+    expect(searchItems(db, 'drll').map((h) => h.item.id)).toEqual(['i2'])
+  })
+
+  it('finds an item through a doubled-letter mistake', () => {
+    expect(searchItems(db, 'skilet').map((h) => h.item.id)).toEqual(['i1'])
+  })
+
+  it('marks a hit that only survived by typo tolerance', () => {
+    expect(searchItems(db, 'drll')[0].fuzzy).toBe(true)
+    expect(searchItems(db, 'drill')[0].fuzzy).toBe(false)
+  })
+
+  it('ranks an exact match above a typo match', () => {
+    // "bike" is exact for i3; it is also one edit from the "hike" nobody owns,
+    // so the exact item must come first regardless.
+    const hits = searchItems(db, 'bike')
+    expect(hits[0].item.id).toBe('i3')
+    expect(hits[0].fuzzy).toBe(false)
+  })
+
+  it('does not fuzz a query too short to be distinctive', () => {
+    // A two-letter query still prefix-matches, which is useful and precise...
+    expect(searchItems(db, 'bi').map((h) => h.item.id)).toEqual(['i3'])
+    // ...but gets no typo budget, or it would match most of the inventory.
+    expect(searchItems(db, 'bk')).toHaveLength(0)
+  })
+
+  it('leaves genuinely unrelated words alone', () => {
+    expect(searchItems(db, 'hammer')).toHaveLength(0)
+  })
+
+  it('does not apply typo tolerance to free-text notes', () => {
+    const withNote = {
+      ...db,
+      items: [{ ...db.items[0], id: 'n1', name: 'Widget', notes: 'shelf bracket', tags: [] }],
+    }
+    expect(searchItems(withNote, 'bracket').map((h) => h.item.id)).toEqual(['n1'])
+    expect(searchItems(withNote, 'brackett')).toHaveLength(0)
+  })
+})
+
+describe('multi-word fallback', () => {
+  it('still narrows when every word matches', () => {
+    const hits = searchItems(db, 'cordless drill')
+    expect(hits).toHaveLength(1)
+    expect(hits[0].matchedAll).toBe(true)
+  })
+
+  it('falls back to any word rather than returning nothing', () => {
+    const hits = searchItems(db, 'drill skillet')
+    expect(hits.map((h) => h.item.id).sort()).toEqual(['i1', 'i2'])
+    expect(hits.every((h) => !h.matchedAll)).toBe(true)
+  })
+
+  it('ranks items matching more words first', () => {
+    const hits = searchItems(db, 'cast iron bike')
+    expect(hits[0].item.id).toBe('i1')
+    expect(hits[0].matchedTokens).toBe(2)
+  })
+
+  it('reports nothing when no word matches at all', () => {
+    expect(searchItems(db, 'hammer anvil')).toHaveLength(0)
+  })
+})
+
+describe('matchedContainerIds', () => {
+  it('collects the boxes to light up in one unit', () => {
+    expect([...matchedContainerIds(searchItems(db, 'fragile'), 'u1')]).toEqual([])
+    expect([...matchedContainerIds(searchItems(db, 'drill'), 'u1')]).toEqual(['c2'])
+  })
+
+  it('ignores hits belonging to another unit', () => {
+    expect([...matchedContainerIds(searchItems(db, 'drill'), 'other')]).toEqual([])
+  })
+
+  it('skips loose items, which have no box to highlight', () => {
+    expect([...matchedContainerIds(searchItems(db, 'bike'), 'u1')]).toEqual([])
+  })
+})
+
+describe('groupHitsByUnit', () => {
+  it('groups every hit under its unit', () => {
+    const groups = groupHitsByUnit(searchItems(db, 'skillet drill bike'))
+    expect(groups).toHaveLength(1)
+    expect(groups[0].unit.id).toBe('u1')
+    expect(groups[0].hits).toHaveLength(3)
+  })
+
+  it('returns nothing for no hits', () => {
+    expect(groupHitsByUnit([])).toEqual([])
   })
 })

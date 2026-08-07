@@ -1,6 +1,7 @@
 import type { Container, ContainerType, Database, Item, StorageUnit } from '../types'
 import { footprintOf } from './geometry'
 import { formatInches } from './measure'
+import { fuzzyFieldDistance } from './fuzzy'
 
 export interface LocationDescription {
   unitName: string
@@ -20,6 +21,12 @@ export interface SearchHit {
   container: Container | null
   containerType: ContainerType | null
   score: number
+  /** How many query words this item matched. */
+  matchedTokens: number
+  /** False when this only surfaced through the any-word fallback. */
+  matchedAll: boolean
+  /** True when at least one word only matched by typo tolerance. */
+  fuzzy: boolean
   location: LocationDescription
 }
 
@@ -81,21 +88,85 @@ function tokenize(query: string): string[] {
     .filter(Boolean)
 }
 
-/** Score one token against one field. Exact word > prefix > substring. */
-function scoreField(token: string, field: string | undefined, weight: number): number {
-  if (!field) return 0
+interface FieldScore {
+  score: number
+  fuzzy: boolean
+}
+
+const NO_MATCH: FieldScore = { score: 0, fuzzy: false }
+
+/**
+ * Score one token against one field, best tier first: whole-field equality,
+ * exact word, prefix, substring, then - only where `fuzzy` is allowed - typo
+ * tolerance.
+ *
+ * The fuzzy tier is worth less than a plain substring on purpose. A typo match
+ * should surface an item nothing else found, never outrank something the user
+ * actually typed correctly.
+ */
+function scoreField(
+  token: string,
+  field: string | undefined,
+  weight: number,
+  fuzzy: boolean,
+): FieldScore {
+  if (!field) return NO_MATCH
   const haystack = field.toLowerCase()
-  if (haystack === token) return weight * 3
-  const words = haystack.split(/[\s,\-_/]+/)
-  if (words.includes(token)) return weight * 2.5
-  if (words.some((w) => w.startsWith(token))) return weight * 2
-  if (haystack.includes(token)) return weight
-  return 0
+  if (haystack === token) return { score: weight * 3, fuzzy: false }
+
+  const words = haystack.split(/[\s,\-_/]+/).filter(Boolean)
+  if (words.includes(token)) return { score: weight * 2.5, fuzzy: false }
+  if (words.some((w) => w.startsWith(token))) return { score: weight * 2, fuzzy: false }
+  if (haystack.includes(token)) return { score: weight, fuzzy: false }
+
+  if (fuzzy) {
+    const distance = fuzzyFieldDistance(token, haystack, words)
+    if (distance !== null) {
+      // Closer typos rank above sloppier ones, all below any literal match.
+      return { score: weight * (0.6 / (1 + distance)), fuzzy: true }
+    }
+  }
+
+  return NO_MATCH
 }
 
 /**
- * Find items matching every token in the query (AND semantics - typing more
- * words narrows results, which is what you want standing in a full unit).
+ * Best score for one token across everything an item is reachable by.
+ *
+ * Typo tolerance applies to names, tags and box labels - things people name
+ * deliberately. Notes, box sizes and unit names match literally only; fuzzing
+ * free text is where the false positives come from.
+ */
+function scoreToken(
+  token: string,
+  item: Item,
+  container: Container | null,
+  type: ContainerType | null,
+  unit: StorageUnit,
+): FieldScore {
+  const candidates: FieldScore[] = [
+    scoreField(token, item.name, 10, true),
+    ...item.tags.map((tag) => scoreField(token, tag, 7, true)),
+    scoreField(token, container?.label, 4, true),
+    scoreField(token, item.notes, 3, false),
+    scoreField(token, type?.name, 3, false),
+    scoreField(token, unit.name, 2, false),
+  ]
+
+  let best = NO_MATCH
+  for (const candidate of candidates) {
+    if (candidate.score > best.score) best = candidate
+  }
+  return best
+}
+
+/**
+ * Find items matching the query.
+ *
+ * Every word must match first, so adding words narrows - what you want standing
+ * in a packed unit. If nothing matches all of them, it falls back to items
+ * matching any word, ranked by how many they hit, so "drill saw" returns both
+ * tools rather than nothing at all.
  */
 export function searchItems(db: Database, query: string, unitId?: string): SearchHit[] {
   const tokens = tokenize(query)
@@ -116,25 +187,18 @@ export function searchItems(db: Database, query: string, unitId?: string): Searc
     const type = container ? typesById.get(container.typeId) ?? null : null
 
     let total = 0
-    let everyTokenMatched = true
+    let matchedTokens = 0
+    let usedFuzzy = false
 
     for (const token of tokens) {
-      const best = Math.max(
-        scoreField(token, item.name, 10),
-        ...item.tags.map((tag) => scoreField(token, tag, 7)),
-        scoreField(token, item.notes, 3),
-        scoreField(token, container?.label, 4),
-        scoreField(token, type?.name, 3),
-        scoreField(token, unit.name, 2),
-      )
-      if (best === 0) {
-        everyTokenMatched = false
-        break
-      }
-      total += best
+      const best = scoreToken(token, item, container, type, unit)
+      if (best.score === 0) continue
+      total += best.score
+      matchedTokens += 1
+      if (best.fuzzy) usedFuzzy = true
     }
 
-    if (!everyTokenMatched) continue
+    if (matchedTokens === 0) continue
 
     hits.push({
       item,
@@ -142,9 +206,42 @@ export function searchItems(db: Database, query: string, unitId?: string): Searc
       container,
       containerType: type,
       score: total,
+      matchedTokens,
+      matchedAll: matchedTokens === tokens.length,
+      fuzzy: usedFuzzy,
       location: describeLocation(unit, container, type),
     })
   }
 
-  return hits.sort((a, b) => b.score - a.score || a.item.name.localeCompare(b.item.name))
+  // Prefer the strict reading; only widen when it turns up nothing.
+  const strict = hits.filter((hit) => hit.matchedAll)
+  const results = strict.length > 0 ? strict : hits
+
+  return results.sort(
+    (a, b) =>
+      b.matchedTokens - a.matchedTokens ||
+      b.score - a.score ||
+      a.item.name.localeCompare(b.item.name),
+  )
+}
+
+/** Ids of containers in `unitId` holding at least one hit - the boxes to light up. */
+export function matchedContainerIds(hits: SearchHit[], unitId: string): Set<string> {
+  const ids = new Set<string>()
+  for (const hit of hits) {
+    if (hit.unit.id === unitId && hit.container) ids.add(hit.container.id)
+  }
+  return ids
+}
+
+/** Hits grouped by unit, strongest unit first, for the results panel. */
+export function groupHitsByUnit(hits: SearchHit[]): Array<{ unit: StorageUnit; hits: SearchHit[] }> {
+  const groups = new Map<string, { unit: StorageUnit; hits: SearchHit[] }>()
+  for (const hit of hits) {
+    const group = groups.get(hit.unit.id)
+    if (group) group.hits.push(hit)
+    else groups.set(hit.unit.id, { unit: hit.unit, hits: [hit] })
+  }
+  // hits arrive sorted, so each group's first entry is its best.
+  return [...groups.values()].sort((a, b) => b.hits[0].score - a.hits[0].score)
 }

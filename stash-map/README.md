@@ -45,7 +45,8 @@ also sit loose in a unit before you've boxed them.
 
 **Search that answers "where is it".** Type an item name or tag and get back the
 unit, the box, a plain-language zone ("back left, near the door"), the exact
-distance from each wall, and how high it's stacked.
+distance from each wall, and how high it's stacked — see [Finding
+things](#finding-things).
 
 ### Keyboard
 
@@ -58,6 +59,42 @@ distance from each wall, and how high it's stacked.
 | `R` | Rotate 90° |
 | `Delete` | Remove the box from the unit |
 | `Esc` | Deselect |
+
+## Finding things
+
+Search runs across every item in every unit as you type, and **the boxes holding
+a match light up on the map** while everything else dims back. If the drill and
+the socket set are in different boxes, you see both at once.
+
+**Typos are forgiven.** Matching runs in tiers — whole-field, exact word, prefix,
+substring, then typo tolerance — and the fuzzy tier scores well below any literal
+match, so a correctly typed query is never polluted by near-misses. Results that
+only survived on typo tolerance are marked `≈`.
+
+The edit budget scales with query length: none under 3 characters, one edit up to
+5, two beyond that. A two-letter query still prefix-matches (`bi` → Bike), it
+just gets no typo budget — one edit on two letters matches half the inventory.
+
+| You type | You get |
+| --- | --- |
+| `drll`, `skilet`, `chrismas` | the drill, the skillet, the Christmas tote |
+| `dinnerplates` | Dinner plates — a dropped space is one edit on the whole field |
+| `bi` | Bike, by prefix |
+| `bk` | nothing — too short to spend an edit on |
+| `xmas` | nothing — that's a synonym, not a typo |
+
+Typo tolerance applies to item names, tags and box labels. Notes, box sizes and
+unit names match literally only; fuzzing free text is where false positives come
+from.
+
+**Multi-word queries narrow first, then widen.** Every word must match, so adding
+words is how you home in. Only if that finds nothing does it fall back to items
+matching *any* word, ranked by how many they hit — so `drill saw` returns both
+tools rather than nothing, flagged as a partial match.
+
+Results are grouped by unit, strongest unit first, so "Unit B has 2 matches" is
+visible without changing what's on screen. The map only switches units when you
+click a result.
 
 ## The Z axis
 
@@ -139,9 +176,10 @@ src/
   types.ts               Data model; the coordinate system is documented here
   lib/
     geometry.ts          Snapping, rotation, collision, stacking, capacity
+    fuzzy.ts             Bounded edit distance for typo-tolerant search
     iso.ts               Isometric projection, cuboid faces, depth sort, shading
     measure.ts           Feet/inches parsing and formatting
-    search.ts            Item search + plain-language location descriptions
+    search.ts            Ranked item search, grouping, map-highlight ids
     text.ts              Shrink-to-fit labels for both maps
     id.ts
   data/

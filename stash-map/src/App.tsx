@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Container } from './types'
 import { GRID, boxOf, checkFit } from './lib/geometry'
-import { searchItems } from './lib/search'
+import { matchedContainerIds, searchItems } from './lib/search'
 import { actions, useDatabase } from './data/store'
 import { FloorPlan } from './components/FloorPlan'
 import { IsoPlan } from './components/IsoPlan'
@@ -67,6 +67,12 @@ export default function App() {
   }, [unitItems])
 
   const hits = useMemo(() => searchItems(db, query), [db, query])
+  const searching = query.trim().length > 0
+  /** Boxes in the open unit holding a hit - the ones the map lights up. */
+  const matchedIds = useMemo(
+    () => (unit ? matchedContainerIds(hits, unit.id) : new Set<string>()),
+    [hits, unit],
+  )
 
   const warn = useCallback((message: string) => {
     setToast(message)
@@ -175,6 +181,7 @@ export default function App() {
           <SearchPanel
             query={query}
             hits={hits}
+            activeUnitId={unit?.id ?? ''}
             onClose={() => setQuery('')}
             onGoTo={(hit) => {
               setActiveUnitId(hit.unit.id)
@@ -238,6 +245,8 @@ export default function App() {
                 onSelect={setSelectedId}
                 onMove={(id, x, y, z) => actions.moveContainer(id, x, y, z)}
                 onRejectedMove={warn}
+                matchedIds={matchedIds}
+                searching={searching}
               />
             ) : (
               <FloorPlan
@@ -249,6 +258,8 @@ export default function App() {
                 onSelect={setSelectedId}
                 onMove={(id, x, y, z) => actions.moveContainer(id, x, y, z)}
                 onRejectedMove={warn}
+                matchedIds={matchedIds}
+                searching={searching}
               />
             )}
           </div>

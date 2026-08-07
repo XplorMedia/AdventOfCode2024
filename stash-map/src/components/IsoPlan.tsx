@@ -27,6 +27,9 @@ interface Props {
   onSelect: (id: string | null) => void
   onMove: (id: string, x: number, y: number, z: number) => void
   onRejectedMove: (message: string) => void
+  /** Boxes holding a search hit. Empty set with searching=true means no matches here. */
+  matchedIds: Set<string>
+  searching: boolean
 }
 
 interface DragState {
@@ -49,6 +52,8 @@ export function IsoPlan({
   onSelect,
   onMove,
   onRejectedMove,
+  matchedIds,
+  searching,
 }: Props) {
   const svgRef = useRef<SVGSVGElement | null>(null)
   const lastPointRef = useRef<{ x: number; y: number } | null>(null)
@@ -276,6 +281,8 @@ export function IsoPlan({
             className={[
               'iso-box',
               selectedId === id ? 'is-selected' : '',
+              searching && matchedIds.has(id) ? 'is-search-hit' : '',
+              searching && !matchedIds.has(id) ? 'is-search-miss' : '',
               isDragging ? 'is-dragging' : '',
               isDragging && !drag.valid ? 'is-invalid' : '',
               faded.has(id) ? 'is-faded' : '',
