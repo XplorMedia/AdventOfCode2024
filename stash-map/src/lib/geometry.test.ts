@@ -9,6 +9,7 @@ import {
   footprintOf,
   footprintsOverlap,
   heightsOverlap,
+  isSupported,
   restingHeight,
   snap,
   volumeCubicFeet,
@@ -223,5 +224,44 @@ describe('volume and usage', () => {
   it('counts only floor-level boxes toward floor coverage', () => {
     const boxes = [box(0, 0, 60, 120, 0, 12), box(0, 0, 60, 120, 12, 12)]
     expect(floorUsage(unit, boxes)).toBeCloseTo(0.5)
+  })
+})
+
+describe('isSupported', () => {
+  const onFloor = { id: 'floor', box: box(0, 0, 24, 24, 0, 18) }
+  const middle = { id: 'middle', box: box(0, 0, 24, 24, 18, 12) }
+  const top = { id: 'top', box: box(0, 0, 24, 24, 30, 12) }
+  const stack = [onFloor, middle, top]
+
+  it('treats anything on the floor as supported', () => {
+    expect(isSupported(onFloor.box, 'floor', stack)).toBe(true)
+  })
+
+  it('supports a box resting exactly on another', () => {
+    expect(isSupported(top.box, 'top', stack)).toBe(true)
+  })
+
+  it('supports a box partway up a stack, despite the boxes above it', () => {
+    // restingHeight reports the top of the whole pile, so comparing against it
+    // would call every mid-stack box unsupported.
+    expect(restingHeight(middle.box, [onFloor, top])).toBe(42)
+    expect(isSupported(middle.box, 'middle', stack)).toBe(true)
+  })
+
+  it('flags a box hanging in mid-air', () => {
+    const floating = box(0, 0, 24, 24, 60, 12)
+    expect(isSupported(floating, 'floating', stack)).toBe(false)
+  })
+
+  it('flags a box left behind when its support moves away', () => {
+    const orphan = box(0, 0, 24, 24, 18, 12)
+    expect(isSupported(orphan, 'orphan', [{ id: 'elsewhere', box: box(80, 80, 24, 24, 0, 18) }])).toBe(false)
+  })
+
+  it('accepts support from two boxes of equal height side by side', () => {
+    const left = { id: 'l', box: box(0, 0, 12, 24, 0, 18) }
+    const right = { id: 'r', box: box(12, 0, 12, 24, 0, 18) }
+    const bridging = box(0, 0, 24, 24, 18, 12)
+    expect(isSupported(bridging, 'bridge', [left, right])).toBe(true)
   })
 })

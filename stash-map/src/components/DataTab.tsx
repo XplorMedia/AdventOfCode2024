@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Database } from '../types'
 import { parseImport } from '../data/persistence'
+import { demoDatabase } from '../data/demo'
 import { actions } from '../data/store'
 
 interface Props {
@@ -85,6 +86,26 @@ export function DataTab({ db, onWarn }: Props) {
             Restore from pasted JSON
           </button>
         </div>
+      </section>
+
+      <section className="card">
+        <h2>Stress-test scene</h2>
+        <p className="muted small">
+          A packed 9' × 6' unit with a 9' ceiling: fourteen boxes, a three-high stack, and 24 items
+          to search. Useful for seeing how the map behaves when a unit is genuinely full.
+        </p>
+        <button
+          onClick={() => {
+            if (
+              window.confirm(
+                'Load the stress-test scene? This replaces everything currently in this browser.',
+              )
+            )
+              actions.replaceDatabase(demoDatabase())
+          }}
+        >
+          Load stress-test scene
+        </button>
       </section>
 
       <section className="card">

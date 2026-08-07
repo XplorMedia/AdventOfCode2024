@@ -6,6 +6,7 @@ import {
   dimensionsOf,
   footprintOf,
   footprintsOverlap,
+  isSupported,
   restingHeight,
   volumeCubicFeet,
 } from '../lib/geometry'
@@ -77,7 +78,7 @@ export function Inspector({
   const location = describeLocation(unit, container, type)
   const boxItems = items.filter((i) => i.containerId === container.id)
   const others = allBoxes.filter((b) => b.id !== container.id)
-  const supported = container.z === 0 || restingHeight(footprintOf(container, type ?? undefined), others) === container.z
+  const supported = isSupported(box, container.id, allBoxes)
 
   /** Apply a placement change only if it stays legal, so the panel can't put a
    *  box through a wall when dragging can't. */

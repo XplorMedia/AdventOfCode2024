@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type { Box3, Container, ContainerType, StorageUnit } from '../types'
-import { boxOf, checkFit, clamp, footprintOf, restingHeight, snap } from '../lib/geometry'
+import { boxOf, checkFit, clamp, footprintOf, isSupported, restingHeight, snap } from '../lib/geometry'
 import { formatInches } from '../lib/measure'
 import { fitText } from '../lib/text'
 
@@ -160,7 +160,7 @@ export function FloorPlan({
           const y = isDragging ? drag.y : fp.y
           const label = container.label || type?.name || 'Box'
           const count = itemCounts.get(container.id) ?? 0
-          const floating = box.z > 0 && restingHeight({ ...fp, x, y }, boxesById, container.id) !== box.z
+          const floating = !isSupported({ ...box, x, y }, container.id, boxesById)
 
           return (
             <g

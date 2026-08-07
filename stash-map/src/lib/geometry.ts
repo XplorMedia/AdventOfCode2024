@@ -112,8 +112,13 @@ export function checkFit(
 }
 
 /**
- * Highest surface directly beneath a footprint - i.e. what a box dropped here
+ * Highest surface in this footprint's column - what a box dropped from above
  * would land on. Used to auto-stack instead of making people type z by hand.
+ *
+ * Note this deliberately ignores z: it reports the top of the whole pile, not
+ * the surface nearest some height. It is therefore NOT a support test - a box
+ * partway up a stack has boxes above it, so its resting height is higher than
+ * its own base. Use `isSupported` for that.
  */
 export function restingHeight(footprint: Footprint, others: PlacedBox[], ignoreId?: string): number {
   let top = 0
@@ -123,6 +128,23 @@ export function restingHeight(footprint: Footprint, others: PlacedBox[], ignoreI
     top = Math.max(top, other.box.z + other.box.h)
   }
   return snap(top)
+}
+
+/**
+ * True when something directly under this box tops out exactly at its base -
+ * i.e. it is resting on the floor or on another box rather than hanging in air.
+ *
+ * Only boxes below matter. Anything stacked on top of this one shares its
+ * footprint but says nothing about what holds it up.
+ */
+export function isSupported(box: Box3, id: string, others: PlacedBox[]): boolean {
+  if (box.z <= EPS) return true
+  return others.some(
+    (other) =>
+      other.id !== id &&
+      footprintsOverlap(box, other.box) &&
+      Math.abs(other.box.z + other.box.h - box.z) < EPS,
+  )
 }
 
 /**

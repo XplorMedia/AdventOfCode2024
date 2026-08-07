@@ -90,6 +90,18 @@ What's deliberately **not** modelled: weight, load-bearing, and settling. A box
 resting on one you then move or delete stays where it is (the map flags it as
 unsupported). This is an inventory tool, not a physics engine.
 
+## Stress-test scene
+
+The Backup tab has a **Load stress-test scene** button: a packed 9' × 6' unit
+with a 9' ceiling, fourteen boxes and 24 items. Small floor, high ceiling — the
+only way everything fits is to stack, which is the point.
+
+It exercises what's hard to eyeball: a three-high stack, boxes flush against each
+other (which must not read as collisions), 4' wardrobe boxes hiding shorter boxes
+behind them, and a box hard against the door. `src/data/demo.test.ts` asserts
+every placement is legal using the same `checkFit` the drag handler runs, so the
+scene is a fixture rather than a decoration.
+
 ## Coordinate system
 
 Every length is stored as **inches, as a number**, everywhere in the app. Feet
