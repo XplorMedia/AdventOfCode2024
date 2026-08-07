@@ -2,31 +2,11 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import type { Box3, Container, ContainerType, StorageUnit } from '../types'
 import { boxOf, checkFit, clamp, footprintOf, restingHeight, snap } from '../lib/geometry'
 import { formatInches } from '../lib/measure'
+import { fitText } from '../lib/text'
 
 /** Blank space around the unit for the ruler gutters, in inches. */
 const MARGIN = 14
 
-/**
- * Rough width of one character as a fraction of font size. Measured against the
- * bold system sans, which runs wider than the usual 0.55 rule of thumb. This is
- * only a sizing hint - the clip path below is what actually guarantees no spill.
- */
-const CHAR_RATIO = 0.62
-
-/**
- * Shrink then truncate a label so it stays inside its box. A 12" box is only
- * ~12 SVG units wide, so a long name would otherwise spill across neighbours.
- */
-function fitText(text: string, boxWidth: number, base: number, min: number) {
-  const available = boxWidth * 0.9
-  const naturalWidth = text.length * base * CHAR_RATIO
-  const size = naturalWidth > available ? Math.max(min, available / (text.length * CHAR_RATIO)) : base
-  const maxChars = Math.max(1, Math.floor(available / (size * CHAR_RATIO)))
-  return {
-    text: text.length > maxChars ? `${text.slice(0, Math.max(1, maxChars - 1))}…` : text,
-    size,
-  }
-}
 
 interface Props {
   unit: StorageUnit

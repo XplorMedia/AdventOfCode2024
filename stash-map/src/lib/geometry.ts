@@ -1,4 +1,4 @@
-import type { Box3, Container, ContainerType, Footprint, StorageUnit } from '../types'
+import type { Box3, Container, ContainerType, Footprint, PlacedBox, StorageUnit } from '../types'
 
 /** Everything snaps to a half inch. */
 export const GRID = 0.5
@@ -6,7 +6,7 @@ export const GRID = 0.5
 /** Floating point sneaks in through pointer math, so compare with a tolerance
  *  well under one grid step. Two boxes flush against each other must not read
  *  as overlapping. */
-const EPS = 1e-6
+export const EPS = 1e-6
 
 export function snap(value: number): number {
   return Math.round(value / GRID) * GRID
@@ -82,7 +82,7 @@ export function checkFit(
   candidate: Box3,
   candidateId: string,
   unit: StorageUnit,
-  others: Array<{ id: string; box: Box3 }>,
+  others: PlacedBox[],
 ): FitProblem[] {
   const problems: FitProblem[] = []
 
@@ -115,7 +115,7 @@ export function checkFit(
  * Highest surface directly beneath a footprint - i.e. what a box dropped here
  * would land on. Used to auto-stack instead of making people type z by hand.
  */
-export function restingHeight(footprint: Footprint, others: Array<{ id: string; box: Box3 }>, ignoreId?: string): number {
+export function restingHeight(footprint: Footprint, others: PlacedBox[], ignoreId?: string): number {
   let top = 0
   for (const other of others) {
     if (other.id === ignoreId) continue
@@ -135,7 +135,7 @@ export function restingHeight(footprint: Footprint, others: Array<{ id: string; 
 export function findFreeSpot(
   unit: StorageUnit,
   size: { width: number; depth: number; height: number },
-  others: Array<{ id: string; box: Box3 }>,
+  others: PlacedBox[],
   step = 6,
 ): { x: number; y: number; z: number } {
   const { width: w, depth: d, height: h } = size

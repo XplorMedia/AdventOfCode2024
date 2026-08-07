@@ -100,3 +100,9 @@ export interface Box3 extends Footprint {
   z: number
   h: number
 }
+
+/** A container reduced to just what the geometry and renderer need. */
+export interface PlacedBox {
+  id: string
+  box: Box3
+}

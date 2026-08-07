@@ -34,10 +34,11 @@ for the one weird item that isn't a standard shape.
 to-scale top-down floor plan and snap to 0.5". Positions are stored as real
 inch offsets from the back-left corner, not as zones or rough labels.
 
-**Stacking.** Every box has a base elevation (`z`). Drop a box on top of another
-and it automatically rests at that box's top surface. Boxes that would poke
-through the ceiling are refused, and a box left floating with nothing under it is
-flagged on the map.
+**Stacking, in 3D.** Every box has a base elevation (`z`). Drop a box on top of
+another and it automatically rests at that box's top surface; anything that would
+poke through the ceiling is refused. The default map is an isometric view that
+draws boxes at their real height, so a stack reads as a stack — see
+[The Z axis](#the-z-axis) for how it stays usable.
 
 **Item inventory.** Each box holds items with quantity, tags and notes. Items can
 also sit loose in a unit before you've boxed them.
@@ -51,11 +52,43 @@ distance from each wall, and how high it's stacked.
 | Key | Action |
 | --- | --- |
 | drag | Move a box (snaps to ½") |
+| click same spot again | Select the box behind this one (3D view) |
 | `←` `↑` `→` `↓` | Nudge ½" |
 | `shift` + arrows | Nudge 6" |
 | `R` | Rotate 90° |
 | `Delete` | Remove the box from the unit |
 | `Esc` | Deselect |
+
+## The Z axis
+
+Height is where a top-down floor plan stops being enough: stack two boxes and the
+lower one vanishes underneath the upper one. The map is isometric by default so
+stacks are visible, and that buys a different problem — a 4' wardrobe box hides
+whatever sits behind it. Four things keep it workable:
+
+- **Click the same spot again** to step to the next box back. Moving the pointer
+  elsewhere resets to the front-most box, so ordinary clicking stays predictable.
+  This is what makes a box you can't see reachable at all.
+- **The selection x-rays whatever is in front of it.** Boxes painted after the
+  selected one that cover a real share of it fade out. The threshold matters: a
+  bare bounding-box touch would dim boxes across the unit that aren't in the way.
+- **A raised box casts a floor shadow** with drop lines from its base corners, so
+  you can see where it sits over the floor plan and how high it is.
+- **The stack column** in the inspector lists every box sharing that footprint,
+  bottom to top, and selects any of them — no clicking through the map at all.
+
+There's a **Top** toggle on the map for the flat view. It's the better tool for
+precise placement, because nothing can hide behind anything else.
+
+Depth ordering is a real topological sort over "is this box behind that one",
+not an `x + y + z` heuristic — that heuristic breaks the moment a small box rests
+on a large one, since they share an origin. Ordering constraints only apply to
+pairs that actually overlap on screen; constraining the rest is what introduces
+cycles, because two boxes offset diagonally each read as behind the other.
+
+What's deliberately **not** modelled: weight, load-bearing, and settling. A box
+resting on one you then move or delete stays where it is (the map flags it as
+unsupported). This is an inventory tool, not a physics engine.
 
 ## Coordinate system
 
@@ -94,16 +127,19 @@ src/
   types.ts               Data model; the coordinate system is documented here
   lib/
     geometry.ts          Snapping, rotation, collision, stacking, capacity
+    iso.ts               Isometric projection, cuboid faces, depth sort, shading
     measure.ts           Feet/inches parsing and formatting
     search.ts            Item search + plain-language location descriptions
+    text.ts              Shrink-to-fit labels for both maps
     id.ts
   data/
     store.ts             App state + actions (useSyncExternalStore)
     persistence.ts       StorageAdapter interface + localStorage implementation
     presets.ts           Built-in box sizes, starter unit, color palette
   components/
-    FloorPlan.tsx        The to-scale SVG map, dragging and snapping
-    Inspector.tsx        Selected box: position, size, contents
+    IsoPlan.tsx          Isometric map: cuboids, dragging, occlusion handling
+    FloorPlan.tsx        Flat top-down map, dragging and snapping
+    Inspector.tsx        Selected box: stack column, position, size, contents
     Palette.tsx          Capacity readout + add-a-box list
     SearchPanel.tsx      Search results with locations
     InventoryTab.tsx     Everything in the unit, grouped by box
@@ -115,7 +151,8 @@ src/
 
 Tests cover the parts where being wrong is silent: grid snapping, rotation,
 collision and stacking rules, wall/ceiling fit, the placement heuristic, length
-parsing round-trips, and search ranking.
+parsing round-trips, search ranking, and the isometric projection — round-trips,
+face visibility, depth ordering, and the diagonal case that cycles a naive sort.
 
 ## Going multi-user
 
@@ -140,6 +177,7 @@ write-through to something debounced and offline-tolerant.
   flags this rather than simulating the collapse.
 - Shrinking a unit can leave existing boxes outside the new walls; they stay put
   and render past the edge until you move them.
-- The floor plan is top-down only. Stacked boxes show their elevation as a badge
-  rather than in an elevation view.
+- The isometric view is a fixed camera — no rotating to see the other two walls.
+  A box tucked behind a tall one is reachable by click-cycling, but you can't
+  simply look at it from another angle. Switch to Top instead.
 - localStorage only, so inventory is per-browser until there's a backend.

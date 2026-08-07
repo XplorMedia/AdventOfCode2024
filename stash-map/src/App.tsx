@@ -4,6 +4,7 @@ import { GRID, boxOf, checkFit } from './lib/geometry'
 import { searchItems } from './lib/search'
 import { actions, useDatabase } from './data/store'
 import { FloorPlan } from './components/FloorPlan'
+import { IsoPlan } from './components/IsoPlan'
 import { Inspector } from './components/Inspector'
 import { Palette } from './components/Palette'
 import { SearchPanel } from './components/SearchPanel'
@@ -27,6 +28,9 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('map')
   const [activeUnitId, setActiveUnitId] = useState<string>(() => db.units[0]?.id ?? '')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // 3D reads stacks at a glance; top-down is better for precise placement,
+  // because nothing can hide behind anything else.
+  const [view, setView] = useState<'iso' | 'top'>('iso')
   const [query, setQuery] = useState('')
   const [toast, setToast] = useState<string | null>(null)
 
@@ -207,16 +211,46 @@ export default function App() {
           />
 
           <div className="canvas-wrap">
-            <FloorPlan
-              unit={unit}
-              containers={containers}
-              typesById={typesById}
-              selectedId={selectedId}
-              itemCounts={itemCounts}
-              onSelect={setSelectedId}
-              onMove={(id, x, y, z) => actions.moveContainer(id, x, y, z)}
-              onRejectedMove={warn}
-            />
+            <div className="view-toggle" role="group" aria-label="Map view">
+              <button
+                className={view === 'iso' ? 'is-active' : ''}
+                onClick={() => setView('iso')}
+                title="Isometric — see stack heights"
+              >
+                3D
+              </button>
+              <button
+                className={view === 'top' ? 'is-active' : ''}
+                onClick={() => setView('top')}
+                title="Top-down — nothing hides behind anything"
+              >
+                Top
+              </button>
+            </div>
+
+            {view === 'iso' ? (
+              <IsoPlan
+                unit={unit}
+                containers={containers}
+                typesById={typesById}
+                selectedId={selectedId}
+                itemCounts={itemCounts}
+                onSelect={setSelectedId}
+                onMove={(id, x, y, z) => actions.moveContainer(id, x, y, z)}
+                onRejectedMove={warn}
+              />
+            ) : (
+              <FloorPlan
+                unit={unit}
+                containers={containers}
+                typesById={typesById}
+                selectedId={selectedId}
+                itemCounts={itemCounts}
+                onSelect={setSelectedId}
+                onMove={(id, x, y, z) => actions.moveContainer(id, x, y, z)}
+                onRejectedMove={warn}
+              />
+            )}
           </div>
 
           <Inspector
@@ -224,8 +258,10 @@ export default function App() {
             container={selected}
             types={db.containerTypes}
             items={unitItems}
+            containers={containers}
             allBoxes={allBoxes}
             onDeleted={() => setSelectedId(null)}
+            onSelect={setSelectedId}
             onWarn={warn}
           />
         </main>

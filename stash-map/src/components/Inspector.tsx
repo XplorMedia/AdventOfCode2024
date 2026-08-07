@@ -1,6 +1,14 @@
 import { useMemo, useState } from 'react'
-import type { Box3, Container, ContainerType, Item, StorageUnit } from '../types'
-import { boxOf, checkFit, dimensionsOf, footprintOf, restingHeight, volumeCubicFeet } from '../lib/geometry'
+import type { Container, ContainerType, Item, PlacedBox, StorageUnit } from '../types'
+import {
+  boxOf,
+  checkFit,
+  dimensionsOf,
+  footprintOf,
+  footprintsOverlap,
+  restingHeight,
+  volumeCubicFeet,
+} from '../lib/geometry'
 import { formatCubicFeet, formatDimensions, formatInches } from '../lib/measure'
 import { describeLocation } from '../lib/search'
 import { actions } from '../data/store'
@@ -11,12 +19,24 @@ interface Props {
   container: Container | null
   types: ContainerType[]
   items: Item[]
-  allBoxes: Array<{ id: string; box: Box3 }>
+  containers: Container[]
+  allBoxes: PlacedBox[]
   onDeleted: () => void
+  onSelect: (id: string) => void
   onWarn: (message: string) => void
 }
 
-export function Inspector({ unit, container, types, items, allBoxes, onDeleted, onWarn }: Props) {
+export function Inspector({
+  unit,
+  container,
+  types,
+  items,
+  containers,
+  allBoxes,
+  onDeleted,
+  onSelect,
+  onWarn,
+}: Props) {
   const [newItemName, setNewItemName] = useState('')
   const [newItemTags, setNewItemTags] = useState('')
 
@@ -42,6 +62,10 @@ export function Inspector({ unit, container, types, items, allBoxes, onDeleted, 
           </li>
           <li>
             <kbd>R</kbd> rotate 90° · <kbd>Del</kbd> remove
+          </li>
+          <li>
+            In 3D, click the same spot again to select the box behind it. Switch to Top when a tall
+            box is in the way.
           </li>
         </ul>
       </aside>
@@ -109,6 +133,14 @@ export function Inspector({ unit, container, types, items, allBoxes, onDeleted, 
           ⚠ Floating — nothing underneath supports this at {formatInches(container.z)}.
         </p>
       )}
+
+      <StackColumn
+        container={container}
+        type={type}
+        containers={containers}
+        types={types}
+        onSelect={onSelect}
+      />
 
       <section className="panel-section">
         <h3>Size</h3>
@@ -259,6 +291,61 @@ export function Inspector({ unit, container, types, items, allBoxes, onDeleted, 
       </button>
       <p className="muted small">Its {boxItems.length} item(s) stay in the unit as loose items.</p>
     </aside>
+  )
+}
+
+/**
+ * Every box sharing this footprint, bottom to top. In the isometric view a box
+ * underneath another is hidden and unclickable, so this is how you reach it -
+ * and it answers "what's in this pile" without any clicking at all.
+ */
+function StackColumn({
+  container,
+  type,
+  containers,
+  types,
+  onSelect,
+}: {
+  container: Container
+  type: ContainerType | null
+  containers: Container[]
+  types: ContainerType[]
+  onSelect: (id: string) => void
+}) {
+  const typesById = new Map(types.map((t) => [t.id, t]))
+  const target = footprintOf(container, type ?? undefined)
+
+  const column = containers
+    .filter((other) => footprintsOverlap(target, footprintOf(other, typesById.get(other.typeId))))
+    .sort((a, b) => b.z - a.z)
+
+  if (column.length < 2) return null
+
+  return (
+    <section className="panel-section">
+      <h3>
+        Stack <span className="count-pill">{column.length} high</span>
+      </h3>
+      <ul className="stack-column">
+        {column.map((entry) => {
+          const entryType = typesById.get(entry.typeId)
+          return (
+            <li key={entry.id}>
+              <button
+                className={entry.id === container.id ? 'is-current' : ''}
+                onClick={() => onSelect(entry.id)}
+              >
+                <span className="swatch small" style={{ background: entryType?.color ?? '#6f7683' }} />
+                <span className="stack-name">{entry.label || entryType?.name || 'Box'}</span>
+                <span className="stack-height">
+                  {entry.z === 0 ? 'floor' : formatInches(entry.z)}
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
