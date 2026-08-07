@@ -1,0 +1,145 @@
+# Stash Map
+
+An inventory system for storage units. Lay out your unit to scale, place your
+actual boxes and bins at real coordinates, record what's in each one, then search
+for an item and get told exactly where to walk.
+
+Built as a single-user local app first; the data model is already shaped for
+multi-user (see [Going multi-user](#going-multi-user)).
+
+## Running it
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm test         # geometry, measurement and search unit tests
+npm run build    # typecheck + production build into dist/
+```
+
+No backend, no accounts, no network calls. Everything lives in the browser's
+localStorage, so **use the Backup tab** — clearing site data wipes your inventory.
+
+## What it does
+
+**Custom unit dimensions.** Width, depth, and ceiling height are all editable, in
+feet or inches. Common rented sizes (5×5 through 10×30) are one-click presets.
+Multiple units per account.
+
+**Custom box sizes.** Ten real-world presets ship built in (moving boxes, totes,
+wardrobe boxes, banker's boxes), and you can add your own with a name, exact
+dimensions, and a color. Individual boxes can also override their preset's size
+for the one weird item that isn't a standard shape.
+
+**True-coordinate placement on a half-inch grid.** Boxes are dragged around a
+to-scale top-down floor plan and snap to 0.5". Positions are stored as real
+inch offsets from the back-left corner, not as zones or rough labels.
+
+**Stacking.** Every box has a base elevation (`z`). Drop a box on top of another
+and it automatically rests at that box's top surface. Boxes that would poke
+through the ceiling are refused, and a box left floating with nothing under it is
+flagged on the map.
+
+**Item inventory.** Each box holds items with quantity, tags and notes. Items can
+also sit loose in a unit before you've boxed them.
+
+**Search that answers "where is it".** Type an item name or tag and get back the
+unit, the box, a plain-language zone ("back left, near the door"), the exact
+distance from each wall, and how high it's stacked.
+
+### Keyboard
+
+| Key | Action |
+| --- | --- |
+| drag | Move a box (snaps to ½") |
+| `←` `↑` `→` `↓` | Nudge ½" |
+| `shift` + arrows | Nudge 6" |
+| `R` | Rotate 90° |
+| `Delete` | Remove the box from the unit |
+| `Esc` | Deselect |
+
+## Coordinate system
+
+Every length is stored as **inches, as a number**, everywhere in the app. Feet
+only exist at the edges — parsed on input, formatted on display
+(`src/lib/measure.ts`). Inputs accept `30`, `30in`, `30"`, `2'6"`, `2ft 6in`,
+`2.5'`, and `18 1/2`.
+
+Looking straight down at the floor:
+
+```
+   x  0 ────────────► unit.width      left wall → right wall
+y  0   ┌──────────────┐
+   │   │   back wall  │
+   │   │              │
+   ▼   │   roll-up    │
+unit.depth └── door ──┘                back wall → door
+```
+
+`z` is height off the floor, `0` at the concrete. A box occupies
+`[x, x+w] × [y, y+d] × [z, z+h]`, where `w`/`d` account for rotation.
+
+Two rules the geometry enforces (`src/lib/geometry.ts`):
+
+- **Flush is not overlapping.** Boxes pushed edge-to-edge against each other, or
+  stacked exactly on top of one another, are legal. Comparisons use an epsilon
+  well under one grid step so pointer-math float drift never reads as a collision.
+- **Open floor beats stacking.** A newly added box fills in from the back wall
+  and only starts stacking once there's no ground-level room left — a box you can
+  reach beats a box you have to unbury.
+
+## Layout
+
+```
+src/
+  types.ts               Data model; the coordinate system is documented here
+  lib/
+    geometry.ts          Snapping, rotation, collision, stacking, capacity
+    measure.ts           Feet/inches parsing and formatting
+    search.ts            Item search + plain-language location descriptions
+    id.ts
+  data/
+    store.ts             App state + actions (useSyncExternalStore)
+    persistence.ts       StorageAdapter interface + localStorage implementation
+    presets.ts           Built-in box sizes, starter unit, color palette
+  components/
+    FloorPlan.tsx        The to-scale SVG map, dragging and snapping
+    Inspector.tsx        Selected box: position, size, contents
+    Palette.tsx          Capacity readout + add-a-box list
+    SearchPanel.tsx      Search results with locations
+    InventoryTab.tsx     Everything in the unit, grouped by box
+    SizesTab.tsx         Manage box/bin sizes
+    UnitsTab.tsx         Manage storage units
+    DataTab.tsx          Backup, restore, erase
+    LengthInput.tsx      Shared feet/inches text field
+```
+
+Tests cover the parts where being wrong is silent: grid snapping, rotation,
+collision and stacking rules, wall/ceiling fit, the placement heuristic, length
+parsing round-trips, and search ranking.
+
+## Going multi-user
+
+The single-user build is deliberately shaped so this isn't a rewrite:
+
+- Every record already carries an `ownerId`, currently the constant
+  `OWNER_LOCAL`. A migration backfills real user ids.
+- All persistence goes through the `StorageAdapter` interface in
+  `src/data/persistence.ts` (`load` / `save` / `clear`). Swapping localStorage
+  for an API client is one implementation and a `setAdapter()` call — no
+  component changes.
+- The database carries a `version` field and loads through `migrate()`, so
+  schema changes have a place to live.
+
+What still has to be built: auth, a server with per-owner scoping, conflict
+handling for two people editing the same unit, and moving `save()` from
+write-through to something debounced and offline-tolerant.
+
+## Known limits
+
+- Moving a box out from under a stack leaves the boxes above it floating. The map
+  flags this rather than simulating the collapse.
+- Shrinking a unit can leave existing boxes outside the new walls; they stay put
+  and render past the edge until you move them.
+- The floor plan is top-down only. Stacked boxes show their elevation as a badge
+  rather than in an elevation view.
+- localStorage only, so inventory is per-browser until there's a backend.
