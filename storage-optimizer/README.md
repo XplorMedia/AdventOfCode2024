@@ -1,4 +1,4 @@
-# Stash Map
+# Storage Optimizer
 
 An inventory system for storage units. Lay out your unit to scale, place your
 actual boxes and bins at real coordinates, record what's in each one, then search

@@ -151,7 +151,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark">▦</span>
-          <span>Stash Map</span>
+          <span>Storage Optimizer</span>
         </div>
 
         <select

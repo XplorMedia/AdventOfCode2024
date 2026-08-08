@@ -23,7 +23,7 @@ export function DataTab({ db, onWarn }: Props) {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `stash-map-backup.json`
+    link.download = `storage-optimizer-backup.json`
     link.click()
     URL.revokeObjectURL(url)
   }

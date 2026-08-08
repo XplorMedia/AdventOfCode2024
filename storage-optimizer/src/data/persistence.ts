@@ -3,7 +3,7 @@ import { newId } from '../lib/id'
 import { BUILT_IN_CONTAINER_TYPES, starterUnit } from './presets'
 
 export const SCHEMA_VERSION = 1
-const STORAGE_KEY = 'stash-map.db.v1'
+const STORAGE_KEY = 'storage-optimizer.db.v1'
 
 /**
  * Everything the app does to persistent data goes through this interface. Today
