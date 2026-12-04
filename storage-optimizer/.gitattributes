@@ -1,0 +1,5 @@
+# package-lock.json is written by npm, not by hand. Marking it generated makes
+# GitHub collapse it in diffs and pull request reviews, and leave it out of the
+# repository language stats. It is still committed and still reviewable when you
+# expand it - reproducible installs depend on it being in the repo.
+package-lock.json linguist-generated=true
